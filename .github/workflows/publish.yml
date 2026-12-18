@@ -27,7 +27,7 @@ jobs:
           gpg-passphrase: GPG_PASSPHRASE
 
       - name: Verify (compile + test) before publish
-        run: mvn verify
+        run: mvn verify -Dgpg.skip
 
       - name: Publish to Maven Central
         run: mvn deploy -DskipTests
