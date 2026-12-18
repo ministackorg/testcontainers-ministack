@@ -49,7 +49,8 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class MiniStackContainerTest {
 
-    static MiniStackContainer ministack = new MiniStackContainer("latest");
+    // Pinned: ministack 1.6.x changed SNS/CodeBuild/ElastiCache behaviour; override with -Dministack.tag=latest
+    static MiniStackContainer ministack = new MiniStackContainer(System.getProperty("ministack.tag", "1.5.47"));
     static StaticCredentialsProvider creds;
     static Region region;
 
