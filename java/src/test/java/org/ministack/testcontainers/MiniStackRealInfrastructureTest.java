@@ -234,8 +234,9 @@ class MiniStackRealInfrastructureTest {
         String redisHost = cacheNode.endpoint().address();
         int redisPort = cacheNode.endpoint().port();
 
+        // 60s: on a cold runner MiniStack first has to pull the Redis image.
         Awaitility.await()
-                .atMost(Duration.ofSeconds(20))
+                .atMost(Duration.ofSeconds(60))
                 .ignoreExceptions()
                 .until(() -> {
                     Jedis redis = new Jedis(redisHost, redisPort);
