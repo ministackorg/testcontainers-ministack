@@ -12,6 +12,7 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.elasticache.ElastiCacheClient;
+import software.amazon.awssdk.services.elasticache.model.CacheCluster;
 import software.amazon.awssdk.services.elasticache.model.CacheNode;
 import software.amazon.awssdk.services.elasticache.model.CreateCacheClusterResponse;
 import software.amazon.awssdk.services.rds.RdsClient;
@@ -27,7 +28,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MiniStackRealInfrastructureTest {
 
-    static MiniStackContainer ministack = new MiniStackContainer("latest");
+    // Pinned: ministack 1.6.x changed SNS/CodeBuild/ElastiCache behaviour; override with -Dministack.tag=latest
+    static MiniStackContainer ministack = new MiniStackContainer(System.getProperty("ministack.tag", "1.5.47"));
     static StaticCredentialsProvider creds;
     static Region region;
 
@@ -229,7 +231,19 @@ class MiniStackRealInfrastructureTest {
         assertEquals("redis", res.cacheCluster().engine());
         assertEquals(1, res.cacheCluster().numCacheNodes());
 
-        CacheNode cacheNode = res.cacheCluster().cacheNodes().get(0);
+        // As on AWS, the node endpoint is only final once the cluster is
+        // "available". With a cold image cache (fresh CI runner) MiniStack 1.6+
+        // returns "creating" with a placeholder endpoint while it pulls Redis.
+        CacheCluster available = Awaitility.await()
+                .atMost(Duration.ofSeconds(120))
+                .pollInterval(Duration.ofSeconds(1))
+                .until(() -> elastiCache.describeCacheClusters(b -> b
+                                .cacheClusterId(cacheClusterId)
+                                .showCacheNodeInfo(true))
+                        .cacheClusters().get(0),
+                        c -> "available".equals(c.cacheClusterStatus()));
+
+        CacheNode cacheNode = available.cacheNodes().get(0);
         String redisHost = cacheNode.endpoint().address();
         int redisPort = cacheNode.endpoint().port();
 

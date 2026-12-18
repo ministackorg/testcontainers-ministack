@@ -49,7 +49,8 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class MiniStackContainerTest {
 
-    static MiniStackContainer ministack = new MiniStackContainer("latest");
+    // Pinned: ministack 1.6.x changed SNS/CodeBuild/ElastiCache behaviour; override with -Dministack.tag=latest
+    static MiniStackContainer ministack = new MiniStackContainer(System.getProperty("ministack.tag", "1.5.47"));
     static StaticCredentialsProvider creds;
     static Region region;
 
@@ -208,7 +209,7 @@ class MiniStackContainerTest {
         String topicArn = sns.createTopic(b -> b.name(topic)).topicArn();
         String queueUrl = sqs.createQueue(b -> b.queueName(queue)).queueUrl();
         String queueArn = sqs.getQueueAttributes(b -> b.queueUrl(queueUrl)
-                .attributeNamesWithStrings("QueueArn")).attributes().get("QueueArn");
+                .attributeNamesWithStrings("QueueArn")).attributesAsStrings().get("QueueArn");
         var sub = sns.subscribe(b -> b.topicArn(topicArn).protocol("sqs").endpoint(queueArn));
         assertNotNull(sub.subscriptionArn());
     }
@@ -746,7 +747,8 @@ class MiniStackContainerTest {
                         .computeType("BUILD_GENERAL1_SMALL"))
                 .serviceRole("arn:aws:iam::000000000000:role/test"));
         var build = cb.startBuild(b -> b.projectName(name)).build();
-        assertEquals("SUCCEEDED", build.buildStatusAsString());
+        // Builds are asynchronous (as on AWS): StartBuild returns IN_PROGRESS.
+        assertEquals("IN_PROGRESS", build.buildStatusAsString());
         var stopped = cb.stopBuild(b -> b.id(build.id())).build();
         assertEquals("STOPPED", stopped.buildStatusAsString());
     }
