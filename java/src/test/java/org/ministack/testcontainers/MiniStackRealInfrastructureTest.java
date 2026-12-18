@@ -12,6 +12,7 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.elasticache.ElastiCacheClient;
+import software.amazon.awssdk.services.elasticache.model.CacheCluster;
 import software.amazon.awssdk.services.elasticache.model.CacheNode;
 import software.amazon.awssdk.services.elasticache.model.CreateCacheClusterResponse;
 import software.amazon.awssdk.services.rds.RdsClient;
@@ -230,13 +231,24 @@ class MiniStackRealInfrastructureTest {
         assertEquals("redis", res.cacheCluster().engine());
         assertEquals(1, res.cacheCluster().numCacheNodes());
 
-        CacheNode cacheNode = res.cacheCluster().cacheNodes().get(0);
+        // As on AWS, the node endpoint is only final once the cluster is
+        // "available". With a cold image cache (fresh CI runner) MiniStack 1.6+
+        // returns "creating" with a placeholder endpoint while it pulls Redis.
+        CacheCluster available = Awaitility.await()
+                .atMost(Duration.ofSeconds(120))
+                .pollInterval(Duration.ofSeconds(1))
+                .until(() -> elastiCache.describeCacheClusters(b -> b
+                                .cacheClusterId(cacheClusterId)
+                                .showCacheNodeInfo(true))
+                        .cacheClusters().get(0),
+                        c -> "available".equals(c.cacheClusterStatus()));
+
+        CacheNode cacheNode = available.cacheNodes().get(0);
         String redisHost = cacheNode.endpoint().address();
         int redisPort = cacheNode.endpoint().port();
 
-        // 60s: on a cold runner MiniStack first has to pull the Redis image.
         Awaitility.await()
-                .atMost(Duration.ofSeconds(60))
+                .atMost(Duration.ofSeconds(20))
                 .ignoreExceptions()
                 .until(() -> {
                     Jedis redis = new Jedis(redisHost, redisPort);
